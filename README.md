@@ -15,7 +15,7 @@ A modern, real-time multiplayer gaming platform built with **Symfony 7** and **T
 - **Frontend:** Twig / Tailwind CSS / JavaScript (Fetch API)
 
 ## 🚀 Installation
-1. Clone the repo: `git clone <your-repo-url>`
+1. Clone the repo: `git clone [https://github.com/eksajal/Task6_GameApp.git]`
 2. Install dependencies: `composer install`
 3. Configure `.env`: Set your `DATABASE_URL`.
 4. Setup Database:
