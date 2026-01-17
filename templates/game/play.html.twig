@@ -1,0 +1,149 @@
+{% extends 'base.html.twig' %}
+
+{% block body %}
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@900&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+
+<style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #050505; color: white; overflow: hidden; }
+    .title-font { font-family: 'Unbounded', sans-serif; }
+    .red-glow-text { color: #ff0000; text-shadow: 0 0 20px rgba(255, 0, 0, 0.4); }
+    @keyframes pulse-red { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: 0.7; color: #ff0000; } }
+    .animate-thinking { animation: pulse-red 1.5s ease-in-out infinite; }
+    @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+    .animate-lost { animation: shake 0.3s ease-in-out infinite; }
+    .cell-base { aspect-ratio: 1 / 1; transition: all 0.2s; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); }
+</style>
+
+<div id="nickname-modal" class="{% if user %}hidden{% endif %} fixed inset-0 z-[100] flex items-center justify-center bg-black/95 backdrop-blur-xl p-6">
+    <div class="w-full max-w-sm bg-[#0a0a0a] border border-red-900/30 p-10 rounded-[2.5rem] text-center shadow-2xl">
+        <h2 class="title-font text-lg font-black mb-6 text-white uppercase tracking-tight">Set Nickname</h2>
+        <input type="text" id="modal-input" placeholder="NAME..." class="w-full bg-black border border-white/10 p-4 rounded-xl mb-6 text-white focus:outline-none focus:border-red-600 text-center font-black text-sm">
+        <button onclick="submitNickname()" class="w-full bg-red-600 py-4 rounded-xl font-black uppercase text-xs tracking-widest active:scale-95">Enter Battle</button>
+    </div>
+</div>
+
+<div class="fixed top-6 right-6 z-50">
+    <a href="/" class="bg-white/5 hover:bg-red-600/20 border border-white/10 hover:border-red-600/50 p-3 rounded-xl transition-all group">
+        <span class="text-[10px] font-black text-white/40 group-hover:text-red-500 uppercase tracking-widest">Exit Game</span>
+    </a>
+</div>
+
+<div class="min-h-screen flex flex-col items-center justify-between py-10 px-4">
+    <div class="text-center w-full">
+        <h1 class="title-font text-2xl sm:text-3xl font-black tracking-tighter red-glow-text uppercase">
+            TICTACTOEPRO
+        </h1>
+        
+        <div class="mt-8 grid grid-cols-2 gap-3 max-w-md mx-auto">
+            <div id="card-x" class="p-3 rounded-2xl border border-white/5 bg-white/5 flex flex-col items-center">
+                <span class="text-[8px] font-black text-blue-500 uppercase mb-1">Elite X</span>
+                <span id="display-playerX" class="font-black text-[11px] truncate w-full text-center uppercase">{{ game.playerX }}</span>
+            </div>
+            <div id="card-o" class="p-3 rounded-2xl border border-white/5 bg-white/5 flex flex-col items-center">
+                <span class="text-[8px] font-black text-rose-600 uppercase mb-1">Elite O</span>
+                <span id="display-playerO" class="font-black text-[11px] truncate w-full text-center uppercase">{{ game.playerO ?: '...' }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="grid" class="grid grid-cols-3 gap-3 p-3 rounded-[2rem] bg-white/5 border border-white/5 w-full max-w-[340px] sm:max-w-[400px]">
+        {% for i in 0..8 %}
+            <button onclick="makeMove({{ i }})" id="c-{{ i }}" class="cell-base rounded-2xl text-4xl sm:text-5xl font-black flex items-center justify-center disabled:opacity-100"></button>
+        {% endfor %}
+    </div>
+
+    <div class="w-full max-w-xs flex flex-col items-center gap-6">
+        <div id="status-box" class="flex flex-col items-center gap-2">
+            <div id="emoji-container" class="text-3xl">⏳</div>
+            <span id="status-text" class="font-black text-[9px] uppercase tracking-[0.3em] text-white/40">Syncing Battle...</span>
+        </div>
+        <div class="flex gap-3 w-full">
+            <button id="rematch-btn" onclick="requestRematch()" class="hidden flex-1 bg-white text-black py-4 rounded-xl font-black text-[9px] uppercase tracking-widest active:scale-95">Rematch</button>
+            <a href="/" id="home-btn" class="hidden flex-1 bg-white/10 py-4 rounded-xl font-black text-[9px] uppercase text-center tracking-widest active:scale-95">Lobby</a>
+        </div>
+    </div>
+</div>
+
+<script>
+    const gameId = "{{ game.id }}";
+    let myUser = "{{ user }}";
+    let mySymbol = "{{ symbol }}";
+    let isGameOver = false;
+
+    function submitNickname() {
+        const val = document.getElementById('modal-input').value.trim();
+        if(val) window.location.href = `/join/${gameId}?name=${encodeURIComponent(val)}`;
+    }
+
+    async function makeMove(i) {
+        if (isGameOver) return;
+        await fetch(`/move/${gameId}`, { method: 'POST', body: JSON.stringify({ index: i, symbol: mySymbol }) });
+    }
+
+    async function requestRematch() { await fetch(`/rematch/${gameId}`, { method: 'POST' }); }
+
+    function fire() {
+        confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 }, colors: ['#ff0000', '#ffffff', '#3b82f6'] });
+    }
+
+    const poll = setInterval(async () => {
+        try {
+            const res = await fetch(`/update/${gameId}`);
+            const data = await res.json();
+            document.getElementById('display-playerO').innerText = (data.playerO || 'WAITING...').toUpperCase();
+
+            if (data.status === 'playing' && isGameOver) {
+                isGameOver = false;
+                document.getElementById('grid').classList.remove('opacity-20');
+                document.getElementById('rematch-btn').classList.add('hidden');
+                document.getElementById('home-btn').classList.add('hidden');
+            }
+
+            data.board.forEach((val, i) => {
+                const el = document.getElementById(`c-${i}`);
+                if (el.innerText !== (val || '')) {
+                    el.innerText = val || '';
+                    el.className = `cell-base rounded-2xl text-4xl sm:text-5xl font-black flex items-center justify-center ${val === 'X' ? 'text-blue-500' : 'text-rose-600'}`;
+                }
+                el.disabled = (val || data.status !== 'playing' || data.turn !== mySymbol);
+            });
+
+            const statusText = document.getElementById('status-text');
+            const emoji = document.getElementById('emoji-container');
+            const cardX = document.getElementById('card-x');
+            const cardO = document.getElementById('card-o');
+
+            if (data.status === 'playing') {
+                cardX.className = `p-3 rounded-2xl border transition-all ${data.turn === 'X' ? 'border-blue-500 bg-blue-500/10 scale-105' : 'border-white/5 opacity-30'}`;
+                cardO.className = `p-3 rounded-2xl border transition-all ${data.turn === 'O' ? 'border-rose-600 bg-rose-600/10 scale-105' : 'border-white/5 opacity-30'}`;
+
+                if (data.turn === mySymbol) {
+                    statusText.innerText = "YOUR TURN";
+                    statusText.className = "font-black text-[9px] uppercase tracking-[0.3em] text-white";
+                    emoji.innerText = "⚡"; emoji.className = "text-3xl animate-bounce";
+                } else {
+                    statusText.innerText = "OPPONENT THINKING";
+                    statusText.className = "font-black text-[9px] uppercase tracking-[0.3em] text-red-600 animate-thinking";
+                    emoji.innerText = "🧠"; emoji.className = "text-3xl animate-pulse";
+                }
+            } else if (data.status === 'finished' || data.status === 'draw') {
+                if (!isGameOver && data.winner === myUser) fire();
+                isGameOver = true;
+                if (data.status === 'draw') {
+                    statusText.innerText = "DRAW"; emoji.innerText = "🤝";
+                } else {
+                    const win = (data.winner === myUser);
+                    statusText.innerText = win ? "MISSION ACCOMPLISHED" : "YOU LOST THE GAME";
+                    statusText.className = `font-black text-[10px] uppercase tracking-[0.2em] ${win ? 'text-emerald-500' : 'text-red-600'}`;
+                    emoji.innerText = win ? "🥳" : "💀"; emoji.className = win ? "text-4xl animate-bounce" : "text-4xl animate-lost";
+                }
+                document.getElementById('rematch-btn').classList.remove('hidden');
+                document.getElementById('home-btn').classList.remove('hidden');
+                document.getElementById('grid').classList.add('opacity-20');
+            }
+        } catch (e) { }
+    }, 1000);
+</script>
+{% endblock %}
